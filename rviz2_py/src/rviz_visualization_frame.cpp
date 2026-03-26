@@ -8,16 +8,32 @@
 #include <rviz_common/ros_integration/ros_node_abstraction.hpp>
 #include <rviz_common/visualization_manager.hpp>
 #include <rviz_common/render_panel.hpp>
+#include <utility>
+
 #include "rviz2_py/rviz_visualization_frame.hpp"
 
 namespace rviz2_py
 {
 
-RvizVisualizationFrame::RvizVisualizationFrame(const QString& node_name, const QString& node_namespace, QWidget *parent):
-    //node_(std::make_shared<rviz_common::ros_integration::RosNodeAbstraction>(node_name.toStdString())),
-    RosComponent(node_name.toStdString()),
-    rviz_common::VisualizationFrame(getNode(), parent)
+RvizVisualizationFrame::RvizVisualizationFrame(
+  const QString & node_name,
+  const QString & node_namespace,
+  QWidget * parent)
+: RvizVisualizationFrame(
+    std::make_shared<RosComponent>(node_name.toStdString()),
+    node_namespace,
+    parent)
 {
+}
+
+RvizVisualizationFrame::RvizVisualizationFrame(
+  std::shared_ptr<rviz2_py::RosComponent> ros_component,
+  const QString & node_namespace,
+  QWidget * parent)
+: rviz_common::VisualizationFrame(ros_component->getNode(), parent),
+  ros_component_(std::move(ros_component))
+{
+  (void)node_namespace;
 }
 
 RvizVisualizationFrame::~RvizVisualizationFrame()
@@ -26,8 +42,8 @@ RvizVisualizationFrame::~RvizVisualizationFrame()
 
 void  RvizVisualizationFrame::initialize(const QString & display_config_file)
 {
-
-  auto logger = rclcpp::get_logger(getNode().lock()->get_node_name());
+  auto node = ros_component_->getNode().lock();
+  auto logger = rclcpp::get_logger(node->get_node_name());
   // install logging handlers to route logging through ROS's logging system
   rviz_common::set_logging_handlers(
     [logger](const std::string & msg, const std::string &, size_t) {
@@ -43,7 +59,7 @@ void  RvizVisualizationFrame::initialize(const QString & display_config_file)
       RCLCPP_ERROR(logger, "%s", msg.c_str());
     }
   );
-  rviz_common::VisualizationFrame::initialize(getNode(), display_config_file);
+  rviz_common::VisualizationFrame::initialize(ros_component_->getNode(), display_config_file);
 }
 
 QWidget* RvizVisualizationFrame::getRenderPanel()

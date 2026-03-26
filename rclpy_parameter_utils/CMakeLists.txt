@@ -32,6 +32,8 @@ find_package(rmw_implementation_cmake REQUIRED)
 find_package(python_cmake_module REQUIRED)
 find_package(PythonExtra REQUIRED)
 set(_PYTHON_EXECUTABLE "${PYTHON_EXECUTABLE}")
+set(Python3_EXECUTABLE "${PYTHON_EXECUTABLE}")
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
 
 find_package(pybind11_vendor REQUIRED)
 find_package(pybind11 REQUIRED)

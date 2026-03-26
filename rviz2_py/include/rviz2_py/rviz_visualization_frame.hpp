@@ -9,15 +9,16 @@
 #define RVIZ2_PY_RVIZ_VISUALIZATION_FRAME_HPP_
 
 
+#include <memory>
+
 #include <rviz2_py/ros_component.hpp>
-#include <rviz_common/ros_integration/ros_client_abstraction.hpp>
 #include <rviz_common/visualization_frame.hpp>
 
 
 namespace rviz2_py
 {
 
-class RvizVisualizationFrame: public rviz_common::VisualizationFrame, rviz2_py::RosComponent
+class RvizVisualizationFrame: public rviz_common::VisualizationFrame
 {
   Q_OBJECT
 public:
@@ -33,6 +34,14 @@ public:
    * @brief Use only after initialization
    */
   QWidget* getRenderPanel();
+
+private:
+  RvizVisualizationFrame(
+    std::shared_ptr<rviz2_py::RosComponent> ros_component,
+    const QString & node_namespace,
+    QWidget * parent);
+
+  std::shared_ptr<rviz2_py::RosComponent> ros_component_;
 };
 
 } /* namespace rviz2_py */

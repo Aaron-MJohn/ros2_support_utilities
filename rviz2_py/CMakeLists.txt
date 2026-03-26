@@ -21,6 +21,11 @@ find_package(ament_cmake_python REQUIRED)
 
 #find_package(rclpy REQUIRED)
 find_package(rviz_common REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(builtin_interfaces REQUIRED)
+find_package(rcl_interfaces REQUIRED)
+find_package(tf2_msgs REQUIRED)
+find_package(class_loader REQUIRED)
 find_package(python_qt_binding REQUIRED)
 include(${python_qt_binding_DIR}/sip_helper.cmake)
 
@@ -50,7 +55,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
  "$<INSTALL_INTERFACE:include>")
 target_include_directories(${PROJECT_NAME} PUBLIC include)
 target_link_libraries(${PROJECT_NAME} rviz_common::rviz_common Qt5::Core Qt5::Widgets)
-ament_target_dependencies(${PROJECT_NAME} rviz_common)
+ament_target_dependencies(${PROJECT_NAME} rviz_common rclcpp builtin_interfaces rcl_interfaces tf2_msgs class_loader)
 
 
 ## Install python stuff before doing anything with the sip build
@@ -79,8 +84,27 @@ set(${SIP_PROJECT_NAME}_INCLUDE_DIRS
   "${PROJECT_SOURCE_DIR}/include"
   ${EXPORT_HEADER_DIR}
   ${rviz_common_INCLUDE_DIRS}
+  ${rclcpp_INCLUDE_DIRS}
+  ${builtin_interfaces_INCLUDE_DIRS}
+  ${rcl_interfaces_INCLUDE_DIRS}
+  ${tf2_msgs_INCLUDE_DIRS}
+  ${class_loader_INCLUDE_DIRS}
   ${OGRE_INCLUDE_DIRS}
 )
+
+if(class_loader_INCLUDE_DIRS)
+  list(APPEND ${SIP_PROJECT_NAME}_INCLUDE_DIRS ${class_loader_INCLUDE_DIRS}/class_loader)
+endif()
+
+if(TARGET class_loader::class_loader)
+  get_target_property(_class_loader_target_includes class_loader::class_loader INTERFACE_INCLUDE_DIRECTORIES)
+  if(_class_loader_target_includes)
+    list(APPEND ${SIP_PROJECT_NAME}_INCLUDE_DIRS ${_class_loader_target_includes})
+    foreach(dir ${_class_loader_target_includes})
+      list(APPEND ${SIP_PROJECT_NAME}_INCLUDE_DIRS ${dir}/class_loader)
+    endforeach()
+  endif()
+endif()
 
 # These variables tell SIP where to find the C++ library built in this package
 set(PROJECT_LIBRARY "lib${PROJECT_NAME}${CMAKE_SHARED_LIBRARY_SUFFIX}")

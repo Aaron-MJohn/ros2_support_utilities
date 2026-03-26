@@ -1,9 +1,11 @@
 from copy import copy
-from distutils.spawn import find_executable
 import os
 import re
+from shutil import which
+import site
 import subprocess
 import sys
+import sysconfig
 
 from PyQt5 import QtCore
 import sipconfig
@@ -16,7 +18,7 @@ class Configuration(sipconfig.Configuration):
     def __init__(self):
         env = copy(os.environ)
         env['QT_SELECT'] = '5'
-        qmake_exe = 'qmake-qt5' if find_executable('qmake-qt5') else 'qmake'
+        qmake_exe = 'qmake-qt5' if which('qmake-qt5') else 'qmake'
         qtconfig = subprocess.check_output(
             [qmake_exe, '-query'], env=env, universal_newlines=True)
         qtconfig = dict(line.split(':', 1) for line in qtconfig.splitlines())
@@ -42,8 +44,41 @@ class Configuration(sipconfig.Configuration):
         macros = sipconfig._default_macros.copy()
         macros['INCDIR_QT'] = qtconfig['QT_INSTALL_HEADERS']
         macros['LIBDIR_QT'] = qtconfig['QT_INSTALL_LIBS']
-        macros['MOC'] = 'moc-qt5' if find_executable('moc-qt5') else 'moc'
+        macros['MOC'] = 'moc-qt5' if which('moc-qt5') else 'moc'
         self.set_build_macros(macros)
+
+
+def resolve_sip_executable(config):
+    candidates = []
+
+    sip_bin = getattr(config, 'sip_bin', None)
+    if sip_bin:
+        candidates.append(sip_bin)
+
+    for env_var in ('SIP_EXECUTABLE', 'PYTHON_SIP_EXECUTABLE'):
+        sip_bin = os.environ.get(env_var)
+        if sip_bin:
+            candidates.append(sip_bin)
+
+    for name in ('sip', 'sip4'):
+        sip_bin = which(name)
+        if sip_bin:
+            candidates.append(sip_bin)
+
+    searched = []
+    for candidate in candidates:
+        if not candidate:
+            continue
+        searched.append(candidate)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+
+    raise FileNotFoundError(
+        'SIP generator executable was not found. Checked: {}. '
+        'Install the SIP 4 generator package (for Ubuntu this is commonly '
+        '`sip-dev`, in addition to `python3-sip-dev`) or set SIP_EXECUTABLE.'
+        .format(', '.join(searched) if searched else '<none>')
+    )
 
 
 def get_sip_dir_flags(config):
@@ -53,24 +88,69 @@ def get_sip_dir_flags(config):
     Note that this normally only includes those flags (-x and -t) that relate to SIP's versioning
     system.
     """
+    def has_pyqt_sip_files(sip_dir):
+        return os.path.exists(os.path.join(sip_dir, 'QtCore', 'QtCoremod.sip'))
+
+    try:
+        sip_flags = config.pyqt_sip_flags
+    except AttributeError:
+        sip_flags = QtCore.PYQT_CONFIGURATION.get('sip_flags', '')
+
     try:
         sip_dir = config.pyqt_sip_dir
-        sip_flags = config.pyqt_sip_flags
-        return sip_dir, sip_flags
+        if sip_dir and has_pyqt_sip_files(sip_dir):
+            return sip_dir, sip_flags
     except AttributeError:
-        # sipconfig.Configuration does not have a pyqt_sip_dir or pyqt_sip_flags AttributeError
-        sip_flags = QtCore.PYQT_CONFIGURATION['sip_flags']
+        pass
 
-        default_sip_dir = os.path.join(sipconfig._pkg_config['default_sip_dir'], 'PyQt5')
-        if os.path.exists(default_sip_dir):
-            return default_sip_dir, sip_flags
+    for env_var in ('PYQT5_SIP_DIR', 'SIP_DIR', 'SIP_INCLUDE_DIR'):
+        sip_dir = os.environ.get(env_var)
+        if sip_dir and has_pyqt_sip_files(sip_dir):
+            return sip_dir, sip_flags
 
-        # Homebrew installs sip files here by default
-        default_sip_dir = os.path.join(sipconfig._pkg_config['default_sip_dir'], 'Qt5')
-        if os.path.exists(default_sip_dir):
-            return default_sip_dir, sip_flags
-        raise FileNotFoundError('The sip directory for PyQt5 could not be located. Please ensure' +
-                                ' that PyQt5 is installed')
+    candidate_dirs = []
+    default_sip_root = sipconfig._pkg_config.get('default_sip_dir')
+    if default_sip_root:
+        candidate_dirs.extend([
+            os.path.join(default_sip_root, 'PyQt5'),
+            os.path.join(default_sip_root, 'Qt5'),
+        ])
+
+    prefixes = {sys.prefix, getattr(sys, 'base_prefix', '')}
+    data_path = sysconfig.get_paths().get('data')
+    if data_path:
+        prefixes.add(data_path)
+
+    for prefix in prefixes:
+        if not prefix:
+            continue
+        candidate_dirs.extend([
+            os.path.join(prefix, 'share', 'sip', 'PyQt5'),
+            os.path.join(prefix, 'share', 'sip', 'Qt5'),
+            os.path.join(prefix, 'lib', 'sip', 'PyQt5'),
+            os.path.join(prefix, 'lib', 'sip', 'Qt5'),
+        ])
+
+    for site_dir in site.getsitepackages():
+        candidate_dirs.append(os.path.join(site_dir, 'PyQt5'))
+        candidate_dirs.append(os.path.join(site_dir, 'Qt5'))
+
+    try:
+        import PyQt5
+        candidate_dirs.append(os.path.join(os.path.dirname(PyQt5.__file__), 'bindings'))
+        candidate_dirs.append(os.path.join(os.path.dirname(PyQt5.__file__), 'sip'))
+    except Exception:
+        pass
+
+    for sip_dir in candidate_dirs:
+        if sip_dir and has_pyqt_sip_files(sip_dir):
+            return sip_dir, sip_flags
+
+    raise FileNotFoundError(
+        'PyQt5 SIP files (e.g. QtCore/QtCoremod.sip) were not found. '
+        'Install the PyQt5 SIP files package (e.g. python3-pyqt5.sip or pyqt5-dev-tools) '
+        'or set PYQT5_SIP_DIR to the SIP include directory.'
+    )
 
 
 if len(sys.argv) != 8:
@@ -99,7 +179,7 @@ except OSError:
 # Run SIP to generate the code.  Note that we tell SIP where to find the qt
 # module's specification files using the -I flag.
 
-sip_bin = config.sip_bin
+sip_bin = resolve_sip_executable(config)
 # Without the .exe, this might actually be a directory in Windows
 if sys.platform == 'win32' and os.path.isdir(sip_bin):
     sip_bin += '.exe'

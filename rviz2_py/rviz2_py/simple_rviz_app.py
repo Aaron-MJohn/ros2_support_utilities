@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 
+import os
+import sys
+import threading
+from pathlib import Path
+
 from PyQt5.QtWidgets import *
 from PyQt5 import QtCore, QtGui
 from PyQt5.QtGui import *
 from PyQt5.QtCore import *
 
-import threading
-
-from pathlib import Path
-
 import rclpy
 from rclpy.utilities import *
 
-import rviz2_py
+if __package__ is None or __package__ == "":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import sys
+import rviz2_py
  
  
 class MainWindow(QWidget):
@@ -44,10 +46,14 @@ class MainWindow(QWidget):
         #self.set_theme_style()
         
         # loading rviz config
-        rviz_config_reader = rviz2_py.common.YamlConfigReader()
-        rviz_config = rviz2_py.common.Config()
-        rviz_config_reader.readFile(rviz_config, os.path.join( str(Path.home()) , '.rviz2/default.rviz') )
-        self.rviz_visualization_frame.load(rviz_config)
+        rviz_config_path = Path.home() / '.rviz2' / 'default.rviz'
+        if rviz_config_path.is_file():
+            rviz_config_reader = rviz2_py.common.YamlConfigReader()
+            rviz_config = rviz2_py.common.Config()
+            rviz_config_reader.readFile(rviz_config, str(rviz_config_path))
+            self.rviz_visualization_frame.load(rviz_config)
+        else:
+            print(f'No RViz config found at {rviz_config_path}; starting with an empty scene.')
         
         # adding to layout
         # self.main_layout.addWidget(self.rviz_visualization_frame) # Uncomment this to show all of Rviz
@@ -70,7 +76,7 @@ if __name__ == '__main__':
     
     # Strip the command line to remove any ROS run-time inserted arguments
     argv = remove_ros_args(args = sys.argv)
-    rclpy.init(args = sys.argv)
+    rclpy.init(args = argv)
     
     #node = rclpy.create_node('quick_rviz_node')
     

@@ -8,6 +8,9 @@
 #ifndef INCLUDE_RVIZ2_PY_ROS_COMPONENT_HPP_
 #define INCLUDE_RVIZ2_PY_ROS_COMPONENT_HPP_
 
+#include <memory>
+#include <string>
+
 #include <rviz_common/ros_integration/ros_client_abstraction.hpp>
 
 namespace rviz2_py {
@@ -15,13 +18,13 @@ namespace rviz2_py {
 class RosComponent
 {
 public:
-	RosComponent(const std::string node_name);
+	RosComponent(const std::string & node_name);
 	virtual ~RosComponent();
 
-	rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr getNode();
+	rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr getNode() const;
 
 private:
-	rviz_common::ros_integration::RosNodeAbstractionIface::WeakPtr node_;
+	std::shared_ptr<rviz_common::ros_integration::RosNodeAbstractionIface> node_;
 	std::unique_ptr<rviz_common::ros_integration::RosClientAbstraction> ros_client_abstraction_;
 };
 
